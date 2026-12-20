@@ -48,6 +48,7 @@
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem as-child><a href="/account"><UserRoundCogIcon data-icon="inline-start" />{{ messages.nav.accountSettings }}</a></DropdownMenuItem>
+            <DropdownMenuItem as-child><a href="/agent">代理中心</a></DropdownMenuItem>
             <DropdownMenuItem :disabled="signingOut" @select="signOut"><LogOutIcon data-icon="inline-start" />{{ signingOut ? messages.nav.signingOut : messages.nav.signOut }}</DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
