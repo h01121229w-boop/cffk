@@ -90,6 +90,12 @@
             </SidebarMenuItem>
 
             <SidebarMenuItem>
+              <SidebarMenuButton as-child :is-active="isItemActive(adminNavigation.agents)">
+                <a :href="basePath + adminNavigation.agents.path"><UsersIcon /><span>{{ adminNavigation.agents.title }}</span></a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+
+            <SidebarMenuItem>
               <Collapsible default-open class="group/collapsible">
                 <CollapsibleTrigger as-child>
                   <SidebarMenuButton :is-active="isGroupActive(adminNavigation.push)">
