@@ -32,6 +32,7 @@ export type PaymentCreateInput = {
   addressId?: number;
   address?: PaymentAddressInput;
   discountCode?: string;
+  agentSlug?: string;
 };
 
 export type PaymentResult = {
