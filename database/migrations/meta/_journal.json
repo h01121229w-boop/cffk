@@ -71,6 +71,13 @@
       "when": 1797782686980,
       "tag": "0009_dear_princess_powerful",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797784000000,
+      "tag": "0010_fix_support_contact",
+      "breakpoints": true
     }
   ]
 }
