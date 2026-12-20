@@ -95,6 +95,12 @@ export const adminPages = {
     pageTitle: "订单管理",
     description: "查看订单、关闭未支付订单，并处理人工、物流及自动发货恢复。",
   },
+  agents: {
+    title: "代理分销",
+    path: "/agents",
+    pageTitle: "代理分销",
+    description: "审核代理子站、启用或禁用代理，并处理提现申请。",
+  },
   users: {
     title: "用户管理",
     path: "/users",
@@ -194,6 +200,7 @@ export const adminNavigation = {
     items: [adminPages.supplierAccounts, adminPages.supplierProducts, adminPages.supplierOrders],
   },
   users: adminPages.users,
+  agents: adminPages.agents,
   push: {
     title: "推送管理",
     items: [
@@ -244,7 +251,7 @@ export function getAdminBreadcrumb(pathname: string, basePath: string) {
     }
   }
 
-  const standaloneItems = [adminNavigation.dashboard, adminNavigation.orders, adminNavigation.users, adminPages.account];
+  const standaloneItems = [adminNavigation.dashboard, adminNavigation.orders, adminNavigation.users, adminNavigation.agents, adminPages.account];
   const standalone = standaloneItems.find((item) => isAdminNavigationItemActive(pathname, basePath, item));
   if (standalone) return { titles: [standalone.title] };
 
