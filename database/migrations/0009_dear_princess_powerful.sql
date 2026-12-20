@@ -1,4 +1,4 @@
-CREATE TABLE `agent` (
+CREATE TABLE IF NOT EXISTS `agent` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`userId` text NOT NULL,
 	`slug` text NOT NULL,
@@ -10,10 +10,10 @@ CREATE TABLE `agent` (
 	FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `agent_userId_unique` ON `agent` (`userId`);--> statement-breakpoint
-CREATE UNIQUE INDEX `agent_slug_unique` ON `agent` (`slug`);--> statement-breakpoint
-CREATE INDEX `agent_status_createdAt_idx` ON `agent` (`status`,`createdAt`);--> statement-breakpoint
-CREATE TABLE `agentLedger` (
+CREATE UNIQUE INDEX IF NOT EXISTS `agent_userId_unique` ON `agent` (`userId`);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS `agent_slug_unique` ON `agent` (`slug`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `agent_status_createdAt_idx` ON `agent` (`status`,`createdAt`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `agentLedger` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`agentId` integer NOT NULL,
 	`orderId` integer,
@@ -26,9 +26,9 @@ CREATE TABLE `agentLedger` (
 	FOREIGN KEY (`orderId`) REFERENCES `order`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `agentLedger_orderId_unique` ON `agentLedger` (`orderId`);--> statement-breakpoint
-CREATE INDEX `agentLedger_agentId_createdAt_idx` ON `agentLedger` (`agentId`,`createdAt`);--> statement-breakpoint
-CREATE TABLE `agentSkuPrice` (
+CREATE UNIQUE INDEX IF NOT EXISTS `agentLedger_orderId_unique` ON `agentLedger` (`orderId`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `agentLedger_agentId_createdAt_idx` ON `agentLedger` (`agentId`,`createdAt`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `agentSkuPrice` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`agentId` integer NOT NULL,
 	`productSkuId` integer NOT NULL,
@@ -39,9 +39,9 @@ CREATE TABLE `agentSkuPrice` (
 	FOREIGN KEY (`productSkuId`) REFERENCES `productSku`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `agentSkuPrice_agent_sku_unique` ON `agentSkuPrice` (`agentId`,`productSkuId`);--> statement-breakpoint
-CREATE INDEX `agentSkuPrice_agentId_idx` ON `agentSkuPrice` (`agentId`);--> statement-breakpoint
-CREATE TABLE `agentWithdrawal` (
+CREATE UNIQUE INDEX IF NOT EXISTS `agentSkuPrice_agent_sku_unique` ON `agentSkuPrice` (`agentId`,`productSkuId`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `agentSkuPrice_agentId_idx` ON `agentSkuPrice` (`agentId`);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS `agentWithdrawal` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`agentId` integer NOT NULL,
 	`amountMinor` integer NOT NULL,
@@ -53,11 +53,11 @@ CREATE TABLE `agentWithdrawal` (
 	FOREIGN KEY (`agentId`) REFERENCES `agent`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
-CREATE INDEX `agentWithdrawal_agentId_createdAt_idx` ON `agentWithdrawal` (`agentId`,`createdAt`);--> statement-breakpoint
-CREATE INDEX `agentWithdrawal_status_createdAt_idx` ON `agentWithdrawal` (`status`,`createdAt`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `agentWithdrawal_agentId_createdAt_idx` ON `agentWithdrawal` (`agentId`,`createdAt`);--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `agentWithdrawal_status_createdAt_idx` ON `agentWithdrawal` (`status`,`createdAt`);--> statement-breakpoint
 ALTER TABLE `order` ADD `agentId` integer;--> statement-breakpoint
 ALTER TABLE `order` ADD `agentSlugSnapshot` text;--> statement-breakpoint
 ALTER TABLE `order` ADD `agentBaseUnitPrice` integer;--> statement-breakpoint
 ALTER TABLE `order` ADD `agentUnitPrice` integer;--> statement-breakpoint
 ALTER TABLE `order` ADD `agentCommissionMinor` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
-CREATE INDEX `order_agentId_createdAt_idx` ON `order` (`agentId`,`createdAt`);
+CREATE INDEX IF NOT EXISTS `order_agentId_createdAt_idx` ON `order` (`agentId`,`createdAt`);
