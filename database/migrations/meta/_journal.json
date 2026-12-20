@@ -85,6 +85,13 @@
       "when": 1797785000000,
       "tag": "0011_enable_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797786000000,
+      "tag": "0012_site_url",
+      "breakpoints": true
     }
   ]
 }
