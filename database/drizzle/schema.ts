@@ -266,6 +266,11 @@ export const order = sqliteTable(
     deliveryToken: text("deliveryToken"),
     deliveryLeaseUntil: integer("deliveryLeaseUntil", { mode: "timestamp_ms" }),
     discountCodeId: integer("discountCodeId").references(() => discountCode.id, { onDelete: "set null" }),
+    agentId: integer("agentId"),
+    agentSlugSnapshot: text("agentSlugSnapshot"),
+    agentBaseUnitPrice: integer("agentBaseUnitPrice"),
+    agentUnitPrice: integer("agentUnitPrice"),
+    agentCommissionMinor: integer("agentCommissionMinor").notNull().default(0),
     discountCodeStr: text("discountCodeStr"),
     originalAmount: integer("originalAmount"),
     discountAmount: integer("discountAmount"),
@@ -283,6 +288,7 @@ export const order = sqliteTable(
     index("order_status_createdAt_idx").on(table.status, table.createdAt),
     index("order_paymentStatus_createdAt_idx").on(table.paymentStatus, table.createdAt),
     index("order_deliveryStatus_createdAt_idx").on(table.deliveryStatus, table.createdAt),
+    index("order_agentId_createdAt_idx").on(table.agentId, table.createdAt),
   ],
 );
 
@@ -697,6 +703,78 @@ export const media = sqliteTable(
   (table) => [uniqueIndex("media_fileKey_unique").on(table.fileKey), index("media_mimeType_idx").on(table.mimeType), index("media_path_idx").on(table.path), index("media_uploadedAt_id_idx").on(table.uploadedAt, table.id)],
 );
 
+// Agent distribution (代理分销子站). Amounts are CNY minor units.
+export const agent = sqliteTable(
+  "agent",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("userId").notNull().references(() => user.id),
+    slug: text("slug").notNull(),
+    shopName: text("shopName").notNull(),
+    status: text("status", { enum: ["PENDING", "ACTIVE", "DISABLED"] }).notNull().default("PENDING"),
+    balanceMinor: integer("balanceMinor").notNull().default(0),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    uniqueIndex("agent_userId_unique").on(table.userId),
+    uniqueIndex("agent_slug_unique").on(table.slug),
+    index("agent_status_createdAt_idx").on(table.status, table.createdAt),
+  ],
+);
+
+export const agentSkuPrice = sqliteTable(
+  "agentSkuPrice",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agentId: integer("agentId").notNull().references(() => agent.id, { onDelete: "cascade" }),
+    productSkuId: integer("productSkuId").notNull().references(() => productSku.id, { onDelete: "cascade" }),
+    priceMinor: integer("priceMinor").notNull(),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    uniqueIndex("agentSkuPrice_agent_sku_unique").on(table.agentId, table.productSkuId),
+    index("agentSkuPrice_agentId_idx").on(table.agentId),
+  ],
+);
+
+export const agentLedger = sqliteTable(
+  "agentLedger",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agentId: integer("agentId").notNull().references(() => agent.id),
+    orderId: integer("orderId").references(() => order.id, { onDelete: "set null" }),
+    type: text("type", { enum: ["COMMISSION", "WITHDRAW", "ADJUST"] }).notNull(),
+    amountMinor: integer("amountMinor").notNull(),
+    balanceAfterMinor: integer("balanceAfterMinor").notNull(),
+    note: text("note"),
+    createdAt,
+  },
+  (table) => [
+    uniqueIndex("agentLedger_orderId_unique").on(table.orderId),
+    index("agentLedger_agentId_createdAt_idx").on(table.agentId, table.createdAt),
+  ],
+);
+
+export const agentWithdrawal = sqliteTable(
+  "agentWithdrawal",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    agentId: integer("agentId").notNull().references(() => agent.id),
+    amountMinor: integer("amountMinor").notNull(),
+    accountInfo: text("accountInfo").notNull(),
+    status: text("status", { enum: ["PENDING", "PAID", "REJECTED"] }).notNull().default("PENDING"),
+    processedAt: integer("processedAt", { mode: "timestamp_ms" }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    index("agentWithdrawal_agentId_createdAt_idx").on(table.agentId, table.createdAt),
+    index("agentWithdrawal_status_createdAt_idx").on(table.status, table.createdAt),
+  ],
+);
+
 export const schema = {
   user,
   session,
@@ -734,4 +812,8 @@ export const schema = {
 
   s3Config,
   media,
+  agent,
+  agentSkuPrice,
+  agentLedger,
+  agentWithdrawal,
 };
