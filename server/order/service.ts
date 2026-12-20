@@ -21,6 +21,7 @@ import type { PaymentProviderKind } from "@/server/payment/registry";
 import { createSupplierOrder } from "@/server/supplier/purchase";
 import { processSupplierOrder } from "@/server/supplier/process";
 import { assertSupplierSkuOrderable } from "@/server/supplier/eligibility";
+import { resolveAgentPricing } from "@/server/agent/service";
 
 
 const DELIVERY_LEASE_MS = 5 * 60 * 1000;
@@ -45,6 +46,7 @@ export type CreateOrderInput = {
   addressId?: number;
   address?: PaymentAddressInput;
   discountCode?: string;
+  agentSlug?: string;
   allowPendingPayment?: boolean;
 };
 
@@ -143,7 +145,9 @@ export async function createOrder(database: D1Database, input: CreateOrderInput,
     ? null
     : serializeCustomFieldSnapshot(validateCustomFieldValues(parseCustomFieldConfig(item.customFieldsJson), input.customFields, input.customFieldsVersion, input.locale));
 
-  const originalAmount = sku.price * quantity;
+  const agentPricing = await resolveAgentPricing(database, input.agentSlug, sku.id, sku.price);
+  const effectiveUnitPrice = agentPricing?.unitPriceMinor ?? sku.price;
+  const originalAmount = effectiveUnitPrice * quantity;
   let discountId: number | null = null;
   let discountCodeValue: string | null = null;
   let discountAmount = 0;
@@ -163,11 +167,12 @@ export async function createOrder(database: D1Database, input: CreateOrderInput,
   const site = await getSiteSettings(database);
   const currency = storeCurrency(site);
   const exchangeRate = storeExchangeRate(site);
-  const unitPrice = convertFromBaseMinor(sku.price, currency, exchangeRate);
+  const unitPrice = convertFromBaseMinor(effectiveUnitPrice, currency, exchangeRate);
   const chargeOriginalAmount = convertFromBaseMinor(originalAmount, currency, exchangeRate);
   const chargeDiscountAmount = convertFromBaseMinor(discountAmount, currency, exchangeRate);
   const amount = Math.max(0, chargeOriginalAmount - chargeDiscountAmount);
   const baseAmount = convertToBaseMinor(amount, currency, exchangeRate);
+  const agentCommissionMinor = agentPricing ? Math.max(0, baseAmount - sku.price * quantity) : 0;
   if (amount > 0 && input.allowPendingPayment === false) fail("PAYMENT_ADAPTER_NOT_AVAILABLE");
   const orderNo = generateOrderNo();
   const paymentChannel = normalizePaymentChannel(input.paymentProvider, input.paymentChannel);
@@ -175,7 +180,7 @@ export async function createOrder(database: D1Database, input: CreateOrderInput,
   const productNameSnapshot = localizeContentText(item.name, productTranslations, input.locale, "name") ?? item.name;
   const productSkuNameSnapshot = localizeContentText(sku.name, readContentTranslations(sku.translationsJson, SKU_TRANSLATION_FIELDS), input.locale, "name") ?? sku.name;
   const statements: D1PreparedStatement[] = [
-    database.prepare("INSERT INTO `order` (orderNo, ownerUserId, productId, productSkuId, productNameSnapshot, productSkuNameSnapshot, unitPrice, quantity, amount, currency, exchangeRate, baseAmount, contactType, contactValue, contactEmailNormalized, buyerNote, customFieldsJson, paymentProviderId, paymentProviderNameSnapshot, locale, addressSnapshotJson, paymentProvider, paymentChannel, fulfillmentSourceSnapshot, deliveryTypeSnapshot, fixedDeliveryContentSnapshot, physicalStockReserved, discountCodeId, discountCodeStr, originalAmount, discountAmount, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+    database.prepare("INSERT INTO `order` (orderNo, ownerUserId, productId, productSkuId, productNameSnapshot, productSkuNameSnapshot, unitPrice, quantity, amount, currency, exchangeRate, baseAmount, contactType, contactValue, contactEmailNormalized, buyerNote, customFieldsJson, paymentProviderId, paymentProviderNameSnapshot, locale, addressSnapshotJson, paymentProvider, paymentChannel, fulfillmentSourceSnapshot, deliveryTypeSnapshot, fixedDeliveryContentSnapshot, physicalStockReserved, discountCodeId, discountCodeStr, originalAmount, discountAmount, agentId, agentSlugSnapshot, agentBaseUnitPrice, agentUnitPrice, agentCommissionMinor, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
       orderNo, ownerUserId, item.id, sku.id, productNameSnapshot, productSkuNameSnapshot, unitPrice, quantity, amount, currency, exchangeRate, baseAmount, input.contactType, contactValue,
       input.contactType === "EMAIL" ? normalizeOrderEmail(contactValue) : null, input.buyerNote?.trim() || null,
       customFieldsSnapshotJson,
@@ -185,6 +190,8 @@ export async function createOrder(database: D1Database, input: CreateOrderInput,
       addressSnapshotJson, input.paymentProvider, paymentChannel, sku.fulfillmentSource, sku.deliveryType,
       sku.deliveryType === "FIXED_CARD" ? sku.fixedDeliveryContent!.trim() : null, reservePhysical ? 1 : 0,
       discountId, discountCodeValue, discountId === null ? null : chargeOriginalAmount, discountId === null ? null : chargeDiscountAmount,
+      agentPricing?.agentId ?? null, agentPricing?.slug ?? null,
+      agentPricing ? sku.price : null, agentPricing ? effectiveUnitPrice : null, agentCommissionMinor,
       now, now,
     ),
   ];
@@ -262,6 +269,13 @@ export async function confirmOrderPayment(database: D1Database, orderId: number)
   if (record.fulfillmentSource === "LOCAL" && (record.deliveryType === "CARD_AUTO" || record.deliveryType === "FIXED_CARD")) {
     statements.push(database.prepare("INSERT INTO automaticDeliveryJob (orderId, status, attemptCount, createdAt, updatedAt) SELECT id, 'PENDING', 0, ?, ? FROM `order` WHERE id = ? AND paymentStatus = 'PAID' ON CONFLICT(orderId) DO NOTHING").bind(now, now, orderId));
   }
+  // Credit the agent commission exactly once, in the same atomic batch as
+  // the PENDING -> PAID transition. The ledger's unique orderId plus the
+  // changes() check keep retries from double-crediting.
+  statements.push(
+    database.prepare("INSERT INTO agentLedger (agentId, orderId, type, amountMinor, balanceAfterMinor, note, createdAt) SELECT o.agentId, o.id, 'COMMISSION', o.agentCommissionMinor, a.balanceMinor + o.agentCommissionMinor, '订单差价', ? FROM `order` o JOIN agent a ON a.id = o.agentId WHERE o.id = ? AND o.paymentStatus = 'PAID' AND o.agentId IS NOT NULL AND o.agentCommissionMinor > 0 ON CONFLICT(orderId) DO NOTHING").bind(now, orderId),
+    database.prepare("UPDATE agent SET balanceMinor = balanceMinor + (SELECT agentCommissionMinor FROM `order` WHERE id = ?), updatedAt = ? WHERE id = (SELECT agentId FROM `order` WHERE id = ?) AND (SELECT changes()) = 1").bind(orderId, now, orderId),
+  );
   statements.push(database.prepare("INSERT INTO orderEvent (eventKey, orderId, scene, status, attemptCount, availableAt, createdAt, updatedAt) SELECT 'order-paid:' || id, id, 'ORDER_PAID', 'PENDING', 0, ?, ?, ? FROM `order` WHERE id = ? AND paymentStatus = 'PAID' ON CONFLICT(eventKey) DO NOTHING").bind(now, now, now, orderId));
   try {
     await database.batch(statements);
