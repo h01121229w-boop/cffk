@@ -55,9 +55,4 @@ CREATE TABLE IF NOT EXISTS `agentWithdrawal` (
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS `agentWithdrawal_agentId_createdAt_idx` ON `agentWithdrawal` (`agentId`,`createdAt`);--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS `agentWithdrawal_status_createdAt_idx` ON `agentWithdrawal` (`status`,`createdAt`);--> statement-breakpoint
-ALTER TABLE `order` ADD `agentId` integer;--> statement-breakpoint
-ALTER TABLE `order` ADD `agentSlugSnapshot` text;--> statement-breakpoint
-ALTER TABLE `order` ADD `agentBaseUnitPrice` integer;--> statement-breakpoint
-ALTER TABLE `order` ADD `agentUnitPrice` integer;--> statement-breakpoint
-ALTER TABLE `order` ADD `agentCommissionMinor` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS `order_agentId_createdAt_idx` ON `order` (`agentId`,`createdAt`);
